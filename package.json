@@ -1,0 +1,20 @@
+{
+  "name": "recall-meko-debug-agent",
+  "version": "1.0.0",
+  "description": "Recall — the coding agent that remembers every bug your team already fixed. Shared memory via Meko (YugabyteDB). HackerEarth ContextCon 2027.",
+  "type": "module",
+  "main": "server/index.js",
+  "scripts": {
+    "start": "node server/index.js",
+    "seed": "node server/seed.js",
+    "test": "node --test tests/*.test.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.15.0",
+    "express": "^4.21.2"
+  },
+  "license": "MIT"
+}
