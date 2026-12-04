@@ -291,7 +291,7 @@ app.post("/api/resolve", async (req, res) => {
     const conversationId = await sessionConversation(sessionId);
     const pack = await resolveDatapack(conversationId);
     const text = [
-      `BUG/FIX [${(repo || "general").toLowerCase()}] repo=${repo || "unknown"} fixed-by=Recall user fixed-on=${new Date().toISOString().slice(0, 10)}.`,
+      `BUG/FIX [general] repo=${repo || "unknown"} fixed-by=Recall user fixed-on=${new Date().toISOString().slice(0, 10)}.`,
       error ? `Error: ${String(error).slice(0, 500)}` : "",
       cause ? `Root cause: ${cause}` : "",
       `Fix: ${fixSummary}`,
