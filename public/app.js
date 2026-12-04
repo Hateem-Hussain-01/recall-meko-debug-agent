@@ -218,7 +218,9 @@ async function loadMemories() {
   $("memoryList").innerHTML = "Loading from Meko…";
   try {
     const data = await api(`/api/memories?promoted=${promotedFilter}`);
-    const list = data.memories || [];
+    // The API returns promoted memories under `promoted_memories` when
+    // promoted=true; fall back to it so the Promoted filter is not empty.
+    const list = data.memories || data.promoted_memories || [];
     $("memoryList").innerHTML = list.length
       ? list
           .map(
