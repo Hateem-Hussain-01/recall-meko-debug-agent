@@ -186,34 +186,61 @@ app.post("/api/diagnose", async (req, res) => {
       createdAt: m.created_at,
       agentId: m.agent_id,
     }));
-    const knowledge = (buckets.knowledge_base || []).map((k) => ({
-      id: k.id || k.document_id,
-      text: k.text || k.chunk || k.content || "",
-      score: k.score ?? null,
-      source: k.document_name || k.source || "knowledge base",
-    }));
+    // Knowledge-base hits: promoted fixes live here as chunks (promotion
+    // moves a memory out of the private store into shared knowledge), plus
+    // the uploaded runbooks. Shape differs from memory hits: chunk_text and
+    // distance/rerank_score instead of memory/score.
+    const knowledge = (buckets.knowledge_base || []).map((k) => {
+      let score = null;
+      if (typeof k.score === "number") score = k.score;
+      else if (typeof k.distance === "number") score = Math.max(0, Math.min(1, 1 - k.distance));
+      else if (typeof k.rerank_score === "number") score = k.rerank_score;
+      return {
+        id: k.id || k.document_id,
+        text: k.chunk_text || k.text || k.chunk || k.content || "",
+        score,
+        source: k.document_name || k.source || "knowledge base",
+      };
+    });
     const convHits = buckets.conversation?.hits || [];
     const mekoSavings = search?.token_savings || null;
-    const topScore = Math.max(bestScore(memories), bestScore(knowledge));
-    const hit = topScore >= HIT_SCORE && memories.length > 0;
+    // A recall is a strong memory hit, OR a strong knowledge hit whose chunk
+    // is a promoted BUG/FIX record (collective memory). Runbook chunks alone
+    // never count as a recalled fix — they are supporting context.
+    const topMemory = memories[0] || null;
+    const topPromotedFix =
+      knowledge.find((k) => (k.text || "").startsWith("BUG/FIX")) || null;
+    const memoryScore = topMemory?.score ?? 0;
+    const promotedScore = topPromotedFix?.score ?? 0;
+    const topScore = Math.max(memoryScore, promotedScore, bestScore(knowledge));
+    const recalledFix = memoryScore >= HIT_SCORE ? { kind: "memory", item: topMemory } : promotedScore >= HIT_SCORE ? { kind: "promoted", item: topPromotedFix } : null;
+    const hit = Boolean(recalledFix);
     bump({ searches: 1 });
 
     let diagnosis;
     let source;
     if (hit) {
       // 2a. Recalled: ground the answer in the stored fix. No LLM call.
-      const top = memories[0];
-      const parsed = parseBugFix(top.memory);
+      // The fix may come from private memory or from a promoted fix in the
+      // shared knowledge base — either way it is Meko shared memory.
+      const top = recalledFix.item;
+      const topText = recalledFix.kind === "memory" ? top.memory : top.text;
+      const parsed = parseBugFix(topText);
       diagnosis = {
         mode: "memory",
         title: parsed?.title || "Recalled fix",
-        summary: parsed?.cause || top.memory,
+        summary: parsed?.cause || topText,
         likelyCause: parsed?.cause || "",
-        fixSteps: parsed?.fixSteps?.length ? parsed.fixSteps : [top.memory],
-        confidence: Math.min(0.97, 0.55 + topScore * 0.5),
+        fixSteps: parsed?.fixSteps?.length ? parsed.fixSteps : [topText],
+        confidence: Math.min(0.97, 0.55 + (recalledFix.kind === "memory" ? memoryScore : promotedScore) * 0.5),
         verifiedBy: parsed?.verifiedBy || "",
-        citedMemoryIds: [top.id],
-        note: "Answered from Meko shared memory — no LLM call was needed for this diagnosis.",
+        citedMemoryIds: recalledFix.kind === "memory" ? [top.id] : [],
+        citedKnowledgeIds: recalledFix.kind === "promoted" ? [top.id] : [],
+        recalledFrom: recalledFix.kind === "memory" ? "private memory" : "shared memory (promoted fix)",
+        note:
+          recalledFix.kind === "memory"
+            ? "Answered from Meko shared memory — no LLM call was needed for this diagnosis."
+            : "Answered from a fix a teammate promoted to Meko shared memory — no LLM call was needed for this diagnosis.",
       };
       source = "memory";
       bump({
@@ -225,7 +252,10 @@ app.post("/api/diagnose", async (req, res) => {
     } else {
       // 2b. Miss: diagnose from scratch (LLM if a key is available, else demo).
       const key = (llmKey || "").trim() || OPENAI_API_KEY;
-      const recalledForLlm = memories.slice(0, 3);
+      const recalledForLlm = [
+        ...memories.slice(0, 3).map((m) => ({ id: m.id, memory: m.memory, score: m.score })),
+        ...knowledge.slice(0, 2).map((k) => ({ id: k.id, memory: k.text, score: k.score })),
+      ];
       if (key) {
         diagnosis = await llmDiagnose({
           error,
