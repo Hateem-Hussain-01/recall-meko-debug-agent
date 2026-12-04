@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Recall — the coding agent that remembers every bug your team already fixed</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+  body { background: #0b0f14; }
+  .card { background: #111827; border: 1px solid #1f2937; border-radius: 1rem; }
+  .tab-btn.active { background: #f59e0b; color: #111827; }
+  .sample-chip { cursor: pointer; }
+  pre { white-space: pre-wrap; word-break: break-word; }
+  .bar { height: 8px; border-radius: 9999px; background: #1f2937; overflow: hidden; }
+  .bar > div { height: 100%; background: #f59e0b; }
+</style>
+</head>
+<body class="text-slate-200 min-h-screen">
+<div class="max-w-5xl mx-auto px-4 py-6">
+
+  <header class="flex flex-wrap items-center gap-3 justify-between">
+    <div>
+      <h1 class="text-3xl font-extrabold tracking-tight text-white">Recall <span class="text-amber-400">🧠</span></h1>
+      <p class="text-slate-400 text-sm mt-1">The coding agent that remembers every bug your team already fixed. Memory by <span class="text-amber-300 font-semibold">Meko</span> (YugabyteDB).</p>
+    </div>
+    <div class="flex gap-2 text-xs">
+      <span id="mekoPill" class="px-3 py-1.5 rounded-full bg-slate-800 border border-slate-700">Meko: connecting…</span>
+      <span id="llmPill" class="px-3 py-1.5 rounded-full bg-slate-800 border border-slate-700">LLM: checking…</span>
+    </div>
+  </header>
+
+  <nav class="flex gap-2 mt-6">
+    <button data-tab="diagnose" class="tab-btn active px-4 py-2 rounded-full text-sm font-semibold bg-slate-800">Diagnose</button>
+    <button data-tab="memory" class="tab-btn px-4 py-2 rounded-full text-sm font-semibold bg-slate-800">Shared memory</button>
+    <button data-tab="dashboard" class="tab-btn px-4 py-2 rounded-full text-sm font-semibold bg-slate-800">Dashboard</button>
+    <button data-tab="settings" class="tab-btn px-4 py-2 rounded-full text-sm font-semibold bg-slate-800">Settings</button>
+  </nav>
+
+  <!-- DIAGNOSE -->
+  <section id="tab-diagnose" class="mt-6 space-y-4">
+    <div class="card p-5">
+      <label class="text-xs uppercase tracking-wide text-slate-400">Repository</label>
+      <input id="repo" value="codebettle-web" class="w-full mt-1 bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm outline-none focus:border-amber-400" />
+      <label class="text-xs uppercase tracking-wide text-slate-400 mt-4 block">Error / stack trace</label>
+      <textarea id="error" rows="4" placeholder="Paste the exact error message or stack trace…" class="w-full mt-1 bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm outline-none focus:border-amber-400"></textarea>
+      <div class="flex flex-wrap gap-2 mt-2 text-xs">
+        <span class="text-slate-400 py-1">Try a sample:</span>
+        <button class="sample-chip px-2 py-1 rounded-full bg-slate-800 border border-slate-700" data-sample="cors">CORS blocked</button>
+        <button class="sample-chip px-2 py-1 rounded-full bg-slate-800 border border-slate-700" data-sample="prisma">Prisma P1001</button>
+        <button class="sample-chip px-2 py-1 rounded-full bg-slate-800 border border-slate-700" data-sample="jwt">JWT invalid signature</button>
+        <button class="sample-chip px-2 py-1 rounded-full bg-slate-800 border border-slate-700" data-sample="rls">Supabase RLS</button>
+        <button class="sample-chip px-2 py-1 rounded-full bg-slate-800 border border-slate-700" data-sample="hydration">Hydration mismatch</button>
+        <button class="sample-chip px-2 py-1 rounded-full bg-slate-800 border border-slate-700" data-sample="unknown">Something new</button>
+      </div>
+      <label class="text-xs uppercase tracking-wide text-slate-400 mt-4 block">Failing code <span class="normal-case text-slate-500">(optional)</span></label>
+      <textarea id="code" rows="3" placeholder="Paste the failing snippet…" class="w-full mt-1 bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm font-mono outline-none focus:border-amber-400"></textarea>
+      <div class="flex flex-wrap gap-2 mt-4">
+        <button id="diagnoseBtn" class="px-5 py-2.5 rounded-lg bg-amber-400 text-slate-900 font-bold text-sm hover:bg-amber-300">🔍 Diagnose with Recall</button>
+        <button id="newSessionBtn" class="px-4 py-2.5 rounded-lg bg-slate-800 border border-slate-700 text-sm font-semibold">↻ New session — prove memory persists</button>
+      </div>
+      <p id="sessionLine" class="text-xs text-slate-500 mt-3"></p>
+    </div>
+
+    <div id="result" class="hidden space-y-4"></div>
+
+    <div id="resolveBox" class="card p-5 hidden">
+      <h3 class="font-bold text-white">Record this fix in shared memory</h3>
+      <p class="text-sm text-slate-400 mt-1">If this diagnosis fixed it, save it so the next person — or the next session — gets the answer instantly.</p>
+      <label class="text-xs uppercase tracking-wide text-slate-400 mt-3 block">Root cause</label>
+      <input id="resolveCause" class="w-full mt-1 bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm outline-none focus:border-amber-400" placeholder="Why it happened" />
+      <label class="text-xs uppercase tracking-wide text-slate-400 mt-3 block">Fix that worked</label>
+      <textarea id="resolveFix" rows="3" class="w-full mt-1 bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm outline-none focus:border-amber-400" placeholder="The exact change, with file / setting names"></textarea>
+      <button id="resolveBtn" class="mt-3 px-4 py-2 rounded-lg bg-emerald-500 text-slate-900 font-bold text-sm">✓ Mark resolved &amp; save to Meko</button>
+      <p id="resolveMsg" class="text-sm mt-2"></p>
+    </div>
+  </section>
+
+  <!-- MEMORY -->
+  <section id="tab-memory" class="mt-6 hidden space-y-4">
+    <div class="card p-5">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <h2 class="font-bold text-white">Shared memory — the datapack</h2>
+        <div class="flex gap-2 text-xs">
+          <button id="memFilterAll" class="px-3 py-1.5 rounded-full bg-amber-400 text-slate-900 font-bold">All memories</button>
+          <button id="memFilterPromoted" class="px-3 py-1.5 rounded-full bg-slate-800 border border-slate-700">Promoted (collective)</button>
+          <button id="memRefresh" class="px-3 py-1.5 rounded-full bg-slate-800 border border-slate-700">↻ Refresh</button>
+        </div>
+      </div>
+      <p class="text-sm text-slate-400 mt-2">Private memories belong to this agent. <b class="text-amber-300">Promoted</b> memories are collective knowledge — every teammate's agent retrieves them. Promote a proven fix to share it.</p>
+      <div id="memoryList" class="mt-4 space-y-3 text-sm"></div>
+    </div>
+  </section>
+
+  <!-- DASHBOARD -->
+  <section id="tab-dashboard" class="mt-6 hidden space-y-4">
+    <div class="grid grid-cols-2 md:grid-cols-3 gap-3" id="statCards"></div>
+    <div class="card p-5">
+      <h2 class="font-bold text-white">Why memory wins</h2>
+      <p class="text-sm text-slate-400 mt-2">Every recalled diagnosis skips a full LLM re-diagnosis. Meko reports the tokens each <code>context_search</code> saves versus loading the whole store — those are real numbers from the context engine, not estimates. LLM tokens spent are recorded from actual API usage.</p>
+      <div id="datapackLine" class="text-sm mt-3"></div>
+    </div>
+    <div class="card p-5">
+      <h2 class="font-bold text-white">Self-learning — what searches are missing</h2>
+      <p class="text-sm text-slate-400 mt-1">Meko tracks which searches come back weak. Add the missing fact once, and the next identical search matches.</p>
+      <div id="selfLearning" class="text-sm mt-3">Loading…</div>
+    </div>
+    <div class="card p-5">
+      <h2 class="font-bold text-white">Recent conversations (saved in Meko)</h2>
+      <div id="convList" class="text-sm mt-3 space-y-2">Loading…</div>
+    </div>
+  </section>
+
+  <!-- SETTINGS -->
+  <section id="tab-settings" class="mt-6 hidden space-y-4">
+    <div class="card p-5">
+      <h2 class="font-bold text-white">LLM key (bring your own)</h2>
+      <p class="text-sm text-slate-400 mt-1">Recall searches Meko first either way. An OpenAI-compatible key is only used when memory has no answer. The key is stored in <i>your browser only</i> (localStorage) and sent to your own server for that request — never stored on disk, never committed.</p>
+      <input id="llmKey" type="password" placeholder="sk-… (leave empty for demo mode)" class="w-full mt-3 bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm outline-none focus:border-amber-400" />
+      <button id="saveKeyBtn" class="mt-3 px-4 py-2 rounded-lg bg-amber-400 text-slate-900 font-bold text-sm">Save key in this browser</button>
+      <span id="keyMsg" class="text-sm ml-2"></span>
+      <p class="text-xs text-slate-500 mt-3">Without a key, Recall runs in <b>demo mode</b>: a deterministic diagnoser grounded in the seeded incident patterns. The memory loop — search, recall, save, promote — is identical.</p>
+    </div>
+    <div class="card p-5">
+      <h2 class="font-bold text-white">Demo data</h2>
+      <p class="text-sm text-slate-400 mt-1">Reseed the datapack with the 8 incidents, 2 team preferences and 3 knowledge-base docs. Use it to reset the demo.</p>
+      <button id="seedBtn" class="mt-3 px-4 py-2 rounded-lg bg-slate-800 border border-slate-700 text-sm font-semibold">↻ Reseed demo data</button>
+      <span id="seedMsg" class="text-sm ml-2"></span>
+    </div>
+    <div class="card p-5">
+      <h2 class="font-bold text-white">How Recall uses Meko</h2>
+      <ul class="text-sm text-slate-400 mt-2 space-y-1 list-disc pl-5">
+        <li><code>context_search</code> — every diagnosis searches memory + knowledge + past conversations in one call.</li>
+        <li><code>memory_add</code> — resolved fixes are stored as durable memories.</li>
+        <li><code>memory_promote</code> — proven fixes move from private memory to collective knowledge.</li>
+        <li><code>conversation_create / conversation_add_message</code> — full exchanges are saved; Meko extracts facts from them.</li>
+        <li><code>knowledgebase_upload_document / knowledgebase_search</code> — runbooks and standards are searchable.</li>
+        <li><code>track_token_usage</code> — real LLM token spend is attributed (where the deployment supports it).</li>
+      </ul>
+    </div>
+  </section>
+
+  <footer class="text-center text-xs text-slate-600 mt-10 pb-4">
+    Recall — built for HackerEarth ContextCon: Remember Everything (YugabyteDB / Meko). Solo build by Muhammad Hateem Hussain.
+  </footer>
+</div>
+<script src="app.js"></script>
+</body>
+</html>
